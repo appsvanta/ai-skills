@@ -17,7 +17,6 @@ Creates a complete full-stack monorepo from scratch, modelled after a production
 - OpenAPI docs at `/doc`, Bull Board at `/bull-board`, MCP server at `/mcp/example-server`
 - Docker Compose for local dev (PostgreSQL + Redis)
 - `specs/` and `marketing/` folders for project planning
-- `.env.example` with all required variables documented
 
 ---
 
