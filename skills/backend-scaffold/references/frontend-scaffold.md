@@ -47,83 +47,76 @@ React 19 + Mantine 8 + React Query 5 + Zustand + React Router 7 + Axios
 }
 ```
 
+## `apps/frontend/.env.example`
+```
+VITE_API_BASE_URL=http://localhost:{{PORT}}
+```
+
+## `apps/frontend/.gitignore`
+```
+node_modules
+dist
+.env
+.env.local
+```
+
+## `apps/frontend/README.md`
+```markdown
+# {{PROJECT_NAME}} Frontend
+```
+
 ## `apps/frontend/tsconfig.json`
 ```json
 {
-  "files": [],
-  "references": [
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" }
-  ]
-}
-```
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"skipLibCheck": true,
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"allowSyntheticDefaultImports": true,
 
-## `apps/frontend/tsconfig.app.json`
-```json
-{
-  "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
-    "target": "ES2020",
-    "useDefineForClassFields": true,
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "isolatedModules": true,
-    "moduleDetection": "force",
-    "noEmit": true,
-    "jsx": "react-jsx",
-    "strict": true,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false,
-    "noFallthroughCasesInSwitch": true,
-    "noUncheckedSideEffectImports": true
-  },
-  "include": ["src"]
-}
-```
+		"target": "ESNext",
+		"lib": ["DOM", "DOM.Iterable", "ESNext"],
+		"allowImportingTsExtensions": true,
+		"resolveJsonModule": true,
+		"isolatedModules": true,
+		"noEmit": true,
+		"jsx": "react-jsx",
+		/* Linting */
+		"strict": true,
+		"noUnusedLocals": false,
+		"noUnusedParameters": false,
+		"useUnknownInCatchVariables": false,
+		"noFallthroughCasesInSwitch": true,
 
-## `apps/frontend/tsconfig.node.json`
-```json
-{
-  "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
-    "target": "ES2022",
-    "lib": ["ES2023"],
-    "module": "ESNext",
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "isolatedModules": true,
-    "moduleDetection": "force",
-    "noEmit": true,
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "noUncheckedSideEffectImports": true
-  },
-  "include": ["vite.config.ts"]
+		/* Path aliases */
+		"baseUrl": ".",
+		"paths": {
+			"@backend": ["../backend/src/types"]
+		}
+	},
+	"include": ["src", "../backend/src/types"]
 }
 ```
 
 ## `apps/frontend/vite.config.ts`
 ```typescript
+import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [react()],
-  build: {
-    outDir: '../backend/out/frontend',
-    emptyOutDir: true,
-  },
-  server: {
-    proxy: {
-      '/api': 'http://localhost:{{PORT}}',
-    },
-  },
+	plugins: [react()],
+	resolve: {
+		alias: {
+			'@backend': path.resolve(__dirname, '../backend/src/types'),
+		},
+	},
+	build: {
+		outDir: '../backend/out/frontend',
+		emptyOutDir: true,
+	},
 })
 ```
 

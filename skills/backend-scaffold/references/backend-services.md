@@ -41,13 +41,6 @@ export const config = {
 		senderEmail: process.env.EMAIL_SENDER || 'no-reply@example.com',
 	},
 
-	storage: {
-		endpoint: process.env.STORAGE_ENDPOINT,
-		accessKeyId: process.env.STORAGE_ACCESS_KEY_ID,
-		secretAccessKey: process.env.STORAGE_SECRET_ACCESS_KEY,
-		bucketName: process.env.STORAGE_BUCKET_NAME || '{{PROJECT_NAME}}',
-		region: process.env.STORAGE_REGION || 'auto',
-	},
 
 	firebase: {
 		projectId: process.env.FIREBASE_PROJECT_ID,

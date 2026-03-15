@@ -52,7 +52,9 @@ Substitute these placeholders throughout all files:
 - `{{PROJECT_NAME}}` → project name in kebab-case (e.g. `my-app`)
 - `{{PROJECT_DESCRIPTION}}` → the project description
 - `{{PORT}}` → server port (default `4111`)
-- `{{DOCKER_PORT}}` → docker external port (default port + 1, e.g. `4112` if port is `4111`, but typically `4001`)
+- `{{DOCKER_PORT}}` → docker external app port (e.g. `4001`)
+- `{{REDIS_PORT}}` → docker external Redis port (e.g. `4002`)
+- `{{DB_PORT}}` → docker external PostgreSQL port (e.g. `4003`)
 
 **Code style (Biome):** tabs for indentation, single quotes, no semicolons (unless ASI-hazardous).
 
@@ -64,9 +66,9 @@ package.json
 tsconfig.base.json
 biome.json
 .gitignore
-docker-compose.dev.yml        ← dev only: PostgreSQL on 6137, Redis on 6445
+Dockerfile
+docker-compose.infra.yaml     ← local infra: PostgreSQL + Redis
 docker-compose.yml            ← production: app + network
-.env.example
 specs/.gitkeep
 marketing/.gitkeep
 ```
@@ -76,6 +78,8 @@ marketing/.gitkeep
 package.json
 tsconfig.json
 drizzle.config.ts
+env/.env.dev
+env/.env.docker
 
 src/core/ResponseCode.ts
 src/core/AppError.ts
@@ -207,10 +211,11 @@ src/main.ts
 
 ### Frontend: `apps/frontend/`
 ```
+.env.example
+.gitignore
+README.md
 package.json
 tsconfig.json
-tsconfig.app.json
-tsconfig.node.json
 vite.config.ts
 postcss.config.cjs
 index.html
@@ -235,18 +240,13 @@ After writing all files:
 ```
 ✅ Project scaffolded! Here's how to get started:
 
-1. Copy environment file:
-   cp .env.example apps/backend/env/.env.dev
-   Then fill in:
-   - PG_DATABASE_URL=postgres://postgres:password@localhost:6137/{{PROJECT_NAME}}
-   - REDIS_HOST=localhost
-   - REDIS_PORT=6445
-   - REDIS_PASSWORD=your-password
+1. Fill in your environment file at `apps/backend/env/.env.dev`:
    - RESEND_EMAIL_API_KEY=re_... (get from resend.com)
    - JWT_BUSINESS_TOKEN_SECRET=any-random-secret-32-chars+
+   - Fill in storage + Firebase keys if needed
 
 2. Start local infrastructure:
-   docker compose -f docker-compose.dev.yml up -d
+   docker compose -f docker-compose.infra.yaml up -d
 
 3. Install dependencies:
    npm install

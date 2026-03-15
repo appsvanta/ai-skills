@@ -169,35 +169,68 @@ output.txt
 .wrangler
 ```
 
-## `docker-compose.dev.yml` (local dev only — PostgreSQL + Redis)
+## `docker-compose.infra.yaml` (local infra — PostgreSQL + Redis)
 ```yaml
 services:
-  db:
-    image: pgvector/pgvector:pg17
+  {{PROJECT_NAME}}-redis:
+    image: 'redis:8.2.2-alpine'
+    container_name: {{PROJECT_NAME}}-redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command:
+      - redis-server
+      - '--appendonly'
+      - 'yes'
+      - '--requirepass'
+      - ${REDIS_PASSWORD}
+      - '--protected-mode'
+      - 'yes'
+    ports:
+      - '{{REDIS_PORT}}:6379'
+    volumes:
+      - '{{PROJECT_NAME}}-redis-vol:/data'
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'redis-cli -a ${REDIS_PASSWORD} ping | grep PONG'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - {{PROJECT_NAME}}_network
+
+  {{PROJECT_NAME}}-db:
+    image: 'pgvector/pgvector:pg18'
     container_name: {{PROJECT_NAME}}-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: {{PROJECT_NAME}}
+      PGDATA: /var/lib/postgresql/18/data
     ports:
-      - "6137:5432"
+      - '{{DB_PORT}}:5432'
     volumes:
-      - {{PROJECT_NAME}}_pg_data:/var/lib/postgresql/data
+      - '{{PROJECT_NAME}}-db-vol:/var/lib/postgresql'
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U $$POSTGRES_USER -d {{PROJECT_NAME}}'
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
-
-  redis:
-    image: redis:7-alpine
-    container_name: {{PROJECT_NAME}}-redis
-    command: redis-server --requirepass devpassword
-    ports:
-      - "6445:6379"
-    volumes:
-      - {{PROJECT_NAME}}_redis_data:/data
-    restart: unless-stopped
+    networks:
+      - {{PROJECT_NAME}}_network
 
 volumes:
-  {{PROJECT_NAME}}_pg_data:
-  {{PROJECT_NAME}}_redis_data:
+  {{PROJECT_NAME}}-redis-vol:
+  {{PROJECT_NAME}}-db-vol:
+
+networks:
+  {{PROJECT_NAME}}_network:
+    external: true
+    name: {{PROJECT_NAME}}_network
 ```
 
 ## `docker-compose.yml` (production — app container)
@@ -216,15 +249,48 @@ services:
     restart: unless-stopped
     command: ["npm", "run", "start"]
     networks:
-      - app_network
+      - {{PROJECT_NAME}}_network
 
 networks:
-  app_network:
+  {{PROJECT_NAME}}_network:
     external: true
-    name: app_network
+    name: {{PROJECT_NAME}}_network
 ```
 
-## `.env.example`
+## `Dockerfile`
+```dockerfile
+FROM node:24.11-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+COPY apps/backend/package*.json ./apps/backend/
+COPY apps/frontend/package*.json ./apps/frontend/
+
+# Install dependencies
+RUN npm ci
+
+# Copy config files
+COPY tsconfig.base.json ./
+
+# Copy source code
+COPY apps/backend ./apps/backend
+COPY apps/frontend ./apps/frontend
+
+# Build backend first, then frontend (frontend needs backend types)
+RUN npm run build:backend
+RUN npm run build:frontend
+
+# Set production mode
+ENV NODE_ENV=production
+
+EXPOSE {{PORT}}
+
+CMD ["npm", "run", "start"]
+```
+
+## `apps/backend/env/.env.dev`
 ```bash
 # Server
 PORT={{PORT}}
@@ -232,11 +298,11 @@ BASE_URL=http://localhost:{{PORT}}
 NODE_ENV=development
 
 # Database (PostgreSQL)
-PG_DATABASE_URL=postgres://postgres:password@localhost:6137/{{PROJECT_NAME}}
+PG_DATABASE_URL=postgres://postgres:password@localhost:{{DB_PORT}}/{{PROJECT_NAME}}
 
 # Redis
 REDIS_HOST=localhost
-REDIS_PORT=6445
+REDIS_PORT={{REDIS_PORT}}
 REDIS_PASSWORD=devpassword
 
 # JWT
@@ -247,12 +313,35 @@ RESEND_EMAIL_API_KEY=re_your_api_key_here
 SEND_MAILS=false
 EMAIL_SENDER=no-reply@yourdomain.com
 
-# Object Storage (S3-compatible, e.g. Tigris, AWS S3, Cloudflare R2)
-STORAGE_ENDPOINT=
-STORAGE_ACCESS_KEY_ID=
-STORAGE_SECRET_ACCESS_KEY=
-STORAGE_BUCKET_NAME={{PROJECT_NAME}}
-STORAGE_REGION=auto
+
+# Push Notifications (Firebase Cloud Messaging)
+FIREBASE_PROJECT_ID=
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PRIVATE_KEY=
+FIREBASE_STORAGE_BUCKET=
+```
+
+## `apps/backend/env/.env.docker`
+```bash
+NODE_ENV=production
+PORT={{PORT}}
+
+# Database (PostgreSQL)
+PG_DATABASE_URL=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@{{PROJECT_NAME}}-db:5432/{{PROJECT_NAME}}
+
+# Redis
+REDIS_HOST={{PROJECT_NAME}}-redis
+REDIS_PORT=6379
+REDIS_PASSWORD=${REDIS_PASSWORD}
+
+# JWT
+JWT_BUSINESS_TOKEN_SECRET=
+
+# Email (Resend — https://resend.com)
+RESEND_EMAIL_API_KEY=
+SEND_MAILS=true
+EMAIL_SENDER=no-reply@yourdomain.com
+
 
 # Push Notifications (Firebase Cloud Messaging)
 FIREBASE_PROJECT_ID=
@@ -323,29 +412,33 @@ FIREBASE_STORAGE_BUCKET=
 ## `apps/backend/tsconfig.json`
 ```json
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "outDir": "./out",
-    "rootDir": "./src",
-    "baseUrl": ".",
-    "paths": {}
-  },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "out"]
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"module": "commonjs",
+		"moduleResolution": "node",
+		"outDir": "./out",
+		"rootDir": "src",
+		"noEmitOnError": true
+	},
+	"include": ["src/**/*"],
+	"exclude": ["node_modules", "out", "dist"]
 }
 ```
 
 ## `apps/backend/drizzle.config.ts`
 ```typescript
-import 'dotenv/config'
 import { defineConfig } from 'drizzle-kit'
+import { config } from './src/config/config'
 
 export default defineConfig({
-	out: './src/db/drizzle',
-	schema: './src/db/schema.ts',
 	dialect: 'postgresql',
+	schema: './src/db/schema.ts',
+	out: './src/db/drizzle',
 	dbCredentials: {
-		url: process.env.PG_DATABASE_URL as string,
+		url: config.db.connectionString,
+	},
+	migrations: {
+		schema: 'public',
 	},
 })
 ```
